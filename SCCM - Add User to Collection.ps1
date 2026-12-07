@@ -7,6 +7,7 @@
 # v 1.0 Initial Release
 # v 2.0 Migrated to Code Template V 2.0 (au2mator Hook, a2m_ variables, KeyVault/Stored/Other authentication,
 #       multi language mails via Graph API or SMTP, log levels)
+# v 2.1 Bugfixes: Get-WmiObject with -ErrorAction Stop, log text before $coll exists, EN error text grammar
 #
 # Init Release: 25.05.2021
 # Last Update: 07.12.2026
@@ -823,8 +824,9 @@ Function Get-EndUserText {
     $Phrases_EN = @{
         "Success_au2matorReturn"   = "User {User} added to Collection {Collection}"
         "Success_AdditionalHTML"   = "User {User} added to Collection {Collection}<br>"
-        "AddFailed_au2matorReturn" = "Error on adding to User to Collection, Error: {Error}"
-        "AddFailed_AdditionalHTML" = "Error on adding to User to Collection<br>Error: {Error}"
+        # Fix v2.1: grammar ("adding to User")
+        "AddFailed_au2matorReturn" = "Error on adding User to Collection, Error: {Error}"
+        "AddFailed_AdditionalHTML" = "Error on adding User to Collection<br>Error: {Error}"
         "GetFailed_au2matorReturn" = "Error to get User from SCCM, Error: {Error}"
         "GetFailed_AdditionalHTML" = "Error to get User from SCCM<br>Error: {Error}"
     }
@@ -1019,11 +1021,11 @@ Write-au2matorLog -Type DEBUG -Text "TargetUserLanguage: $TargetUser_Language"
 
 try {
     Write-au2matorLog -Type INFO -Text "Find  User in SCCM"
-    $CMUser=Get-WmiObject -ComputerName $SiteServer -Namespace "root\SMS\site_$CMSiteCode" -Class "SMS_R_User" -Filter "DistinguishedName = '$($($c_User).replace('\','\\'))'" | select name,resourceid
+    $CMUser=Get-WmiObject -ComputerName $SiteServer -Namespace "root\SMS\site_$CMSiteCode" -Class "SMS_R_User" -Filter "DistinguishedName = '$($($c_User).replace('\','\\'))'" -ErrorAction Stop | select name,resourceid # Fix v2.1: -ErrorAction Stop so WMI errors reach the catch block
     Write-au2matorLog -Type INFO -Text "Found the User from CM: $($CMUser.ResourceID)"
 
     try {
-        Write-au2matorLog -Type INFO -Text "Try to Add User to Collection $($coll.Name)"
+        Write-au2matorLog -Type INFO -Text "Try to Add User to Collection $($c_Collection)" # Fix v2.1: $coll is not set yet at this point
         $coll = [wmi]"\\$($SiteServer)\$("root\SMS\site_$CMSiteCode"):SMS_Collection.CollectionID='$c_Collection'"
         $ruleClass = [WMICLASS]"\\$($SiteServer)\$("root\SMS\site_$CMSiteCode"):SMS_CollectionRuleDirect"
 
@@ -1046,7 +1048,7 @@ try {
         $a2m_Status = "COMPLETED"
     }
     catch {
-        Write-au2matorLog -Type ERROR -Text "Error on adding to User to Collection, Error: $($_.Exception.Message)"
+        Write-au2matorLog -Type ERROR -Text "Error on adding User to Collection, Error: $($_.Exception.Message)" # Fix v2.1: grammar
         $a2m_au2matorReturn = Get-EndUserText -Language $TargetUser_Language -Key "AddFailed" -Type au2matorReturn -Placeholders @{ Error = $_.Exception.Message }
         $a2m_AdditionalHTML = Get-EndUserText -Language $TargetUser_Language -Key "AddFailed" -Type AdditionalHTML -Placeholders @{ Error = $_.Exception.Message }
         $a2m_Status = "ERROR"
